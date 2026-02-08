@@ -1,0 +1,111 @@
+version: "3.8"
+
+services:
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:4000
+      - NEXT_PUBLIC_WS_URL=http://localhost:4000
+    depends_on:
+      - gateway
+    networks:
+      - cosmic
+
+  gateway:
+    build:
+      context: ./backend/gateway
+      dockerfile: Dockerfile
+    ports:
+      - "4000:4000"
+    environment:
+      - PORT=4000
+      - DATA_SERVICE_URL=http://data-fetching:4001
+      - RISK_SERVICE_URL=http://risk-management:4002
+      - AUTH_SERVICE_URL=http://auth:4003
+      - CHAT_SERVICE_URL=http://chat:4004
+      - NOTIFICATION_SERVICE_URL=http://notification:4005
+      - FRONTEND_URL=http://localhost:3000
+      - JWT_SECRET=${JWT_SECRET:-change-me-in-production}
+    depends_on:
+      - data-fetching
+      - risk-management
+      - auth
+    networks:
+      - cosmic
+
+  data-fetching:
+    build:
+      context: ./backend/services/data-fetching
+      dockerfile: Dockerfile
+    ports:
+      - "4001:4001"
+    environment:
+      - PORT=4001
+      - JPL_SBDB_BASE=https://ssd-api.jpl.nasa.gov/sbdb.api
+      - REDIS_URL=${REDIS_URL:-}
+      - CACHE_TTL_SEC=3600
+    networks:
+      - cosmic
+
+  risk-management:
+    build:
+      context: ./backend/services/risk-management
+      dockerfile: Dockerfile
+    ports:
+      - "4002:4002"
+    environment:
+      - PORT=4002
+      - DATA_SERVICE_URL=http://data-fetching:4001
+    networks:
+      - cosmic
+
+  auth:
+    build:
+      context: ./backend/services/auth
+      dockerfile: Dockerfile
+    ports:
+      - "4003:4003"
+    environment:
+      - PORT=4003
+      - MONGODB_URI=${MONGODB_URI}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      - JWT_SECRET=${JWT_SECRET}
+      - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-7d}
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3000}
+      - AUTH_CALLBACK_URL=${AUTH_CALLBACK_URL:-http://localhost:4000/api/auth/callback/google}
+    networks:
+      - cosmic
+
+  chat:
+    build:
+      context: ./backend/services/chat
+      dockerfile: Dockerfile
+    ports:
+      - "4004:4004"
+    environment:
+      - PORT=4004
+    networks:
+      - cosmic
+
+  notification:
+    build:
+      context: ./backend/services/notification
+      dockerfile: Dockerfile
+    ports:
+      - "4005:4005"
+    environment:
+      - PORT=4005
+      - DATA_SERVICE_URL=http://data-fetching:4001
+      - RISK_SERVICE_URL=http://risk-management:4002
+      - JWT_SECRET=${JWT_SECRET:-change-me-in-production}
+    networks:
+      - cosmic
+
+networks:
+  cosmic:
+    driver: bridge
